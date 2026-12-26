@@ -11,24 +11,49 @@ and optional cluster wiring.
 ```hcl
 module "flo" {
   source  = "floruntime/flo/digitalocean"
-  version = "~> 0.0.1"
+  version = "~> 0.1.0"
 
   ssh_key_ids = [data.digitalocean_ssh_key.main.id]
-  flo_version = "v0.1.0-dev.14" # pin in production
+  flo_version = "v0.1.0-dev.25" # pin in production
 
-  # The firewall opens only SSH unless you name who may connect.
-  api_allowed_cidrs = ["203.0.113.0/24"]
+  # By default Flo listens on the droplet's loopback and the firewall opens
+  # only SSH. To serve others, name who may connect, and say that you trust
+  # the network: nothing is encrypted, clients' keys included.
+  bind_address                      = "0.0.0.0"
+  plaintext_clients_trusted_network = true
+  api_allowed_cidrs                 = ["203.0.113.0/24"]
 }
 
-output "endpoint"         { value = module.flo.listen_endpoint }
-output "dashboard_tunnel" { value = module.flo.dashboard_ssh_tunnel }
+output "ipv4_address"            { value = module.flo.ipv4_address }
+output "listen_endpoint"         { value = module.flo.listen_endpoint }
+output "wire_ssh_tunnel"         { value = module.flo.wire_ssh_tunnel }
+output "first_admin_key_command" { value = module.flo.first_admin_key_command }
 ```
 
 ```bash
 terraform init
 terraform apply
+```
 
-flo -e "$(terraform output -raw listen_endpoint)" kv set hello world
+Clients need a key. The first start leaves the first admin's on the droplet, a
+few minutes after `terraform apply` returns, once Flo is installed. Log the CLI in
+with it, and delete the file:
+
+```bash
+# The CLI sends a key beyond this machine only once you say who can read it
+export FLO_PLAINTEXT_CLIENTS=trusted-network
+endpoint=$(terraform output -raw listen_endpoint)
+$(terraform output -raw first_admin_key_command) | flo auth login -e "$endpoint" &&
+  ssh root@$(terraform output -raw ipv4_address) rm /var/lib/flo/admin.key
+
+flo -e "$endpoint" kv set hello world
+```
+
+Give each program a key of its own, on the droplet, with `flo auth`:
+
+```bash
+sudo -u flo flo auth principal create orders-app writer:orders -c /etc/flo/flo.toml
+sudo -u flo flo auth key create orders-app -c /etc/flo/flo.toml
 ```
 
 ## Features
@@ -40,7 +65,8 @@ flo -e "$(terraform output -raw listen_endpoint)" kv set hello world
   writes a templated `flo.toml` into `/etc/flo/`; and starts the
   service. `flo_version` pins the release.
 - **Optional cluster mode** — set `cluster_enabled = true` with a
-  shared `cluster_secret`; one member sets `cluster_first_member`,
+  shared `cluster_secret` and `cluster_client_keys_unchecked = true`,
+  as a cluster doesn't ask clients for a key yet; one member sets `cluster_first_member`,
   the rest list its `peer_endpoint` in `cluster_seeds`. Members in
   one VPC (`vpc_uuid`) peer over private addresses, and the firewall
   opens the peer port (`listen_port + 500`) to that VPC only. Every
@@ -60,7 +86,6 @@ Flo derives all secondary ports from `listen_port` (default `9000`):
 |-----------|--------------------|
 | Wire      | `listen_port`      |
 | Metrics   | `listen_port + 1`  |
-| Dashboard | `listen_port + 2`  |
 | Peer port | `listen_port + 500`|
 
 ## Examples
@@ -73,12 +98,9 @@ Flo derives all secondary ports from `listen_port` (default `9000`):
 ## After `terraform apply`
 
 ```bash
-# Wire-protocol endpoint for the CLI / SDKs
-flo -e "$(terraform output -raw listen_endpoint)" kv set hello world
-
-# Dashboard: forward it over SSH, then open the URL
-$(terraform output -raw dashboard_ssh_tunnel) &
-open "$(terraform output -raw dashboard_url)"
+# A node your machine can't reach: forward its wire port over SSH, then use
+# the CLI without -e
+$(terraform output -raw wire_ssh_tunnel)
 
 # Tail the install log
 ssh root@$(terraform output -raw ipv4_address) 'tail -f /var/log/user-data.log'
@@ -127,18 +149,29 @@ and move a custom `data_dir` to `/var/lib/flo`.
   `journalctl -u flo -f`.
 - Data lives in `/var/lib/flo`, owned by `flo:flo`, mode `0750`;
   the packaged unit lets Flo write nowhere else.
-- The firewall opens only SSH by default. Name the ranges your
-  clients connect from in `api_allowed_cidrs` to open the wire port.
-- The dashboard listens on `listen_port + 2`, bound to `127.0.0.1`,
-  and has no authentication yet. Reach it through an SSH tunnel:
-  `ssh -N -L 9002:127.0.0.1:9002 root@<droplet>` (the
-  `dashboard_ssh_tunnel` output prints this), then open
-  `http://127.0.0.1:9002`. To open it on the network instead, set
-  `dashboard_bind_address = "0.0.0.0"` and name the ranges in
-  `dashboard_allowed_cidrs`; keep them narrow.
+- By default the firewall opens only SSH, and Flo listens on loopback.
+  Nothing is encrypted, clients' keys included, so Flo binds the wire
+  port or metrics off loopback only with
+  `plaintext_clients_trusted_network = true`, which says that only
+  trusted hosts can reach the node. The plan refuses
+  what Flo would refuse to start. To open the wire port, set that,
+  `bind_address = "0.0.0.0"`, and the ranges your clients connect from
+  in `api_allowed_cidrs`. Members of a cluster need the first two.
+  Ranges wider than `/8` (IPv4) or `/32` (IPv6) are refused.
+- The firewall is made after the droplet, since it needs the droplet's
+  id. If an apply fails in between, the droplet has no firewall: apply
+  again, or destroy it.
+- A cluster doesn't ask clients for a key yet: whoever reaches a member's
+  wire port can read and change every namespace. A key that is sent still
+  has to be good. Flo starts a member only
+  when told that you know, with `cluster_client_keys_unchecked = true`.
+- The web console has no login yet, so the module doesn't serve it: it
+  runs only with `flo server start --dev`, on your own machine.
 - The metrics port is **not** opened on the firewall by default.
-  Set `expose_metrics = true` (and tighten `metrics_allowed_cidrs`)
-  to scrape it from outside the droplet.
+  To scrape it from outside the droplet, set `expose_metrics = true`,
+  name the scrapers in `metrics_allowed_cidrs`, and set
+  `plaintext_clients_trusted_network = true`. On a single node the
+  scraper sends a key that may read every namespace, as a Bearer token.
 
 ## Compatibility
 

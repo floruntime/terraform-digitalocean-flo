@@ -16,17 +16,16 @@ locals {
   name = "flo-${var.environment}${var.cluster_enabled ? "-${var.cluster_node_id}" : ""}"
 
   # Derived ports (Flo convention):
-  #   metrics   = listen_port + 1
-  #   dashboard = listen_port + 2
-  #   peer      = listen_port + 500
-  metrics_port   = var.listen_port + 1
-  dashboard_port = var.listen_port + 2
-  raft_port      = var.listen_port + 500
+  #   metrics = listen_port + 1
+  #   peer    = listen_port + 500
+  metrics_port = var.listen_port + 1
+  raft_port    = var.listen_port + 500
 
   # The peer port's sources: the droplet's VPC unless the operator lists others.
   cluster_cidrs = var.cluster_allowed_cidrs != null ? var.cluster_allowed_cidrs : [one(data.digitalocean_vpc.this[*].ip_range)]
 
-  dashboard_on_loopback = startswith(var.dashboard_bind_address, "127.") || contains(["::1", "localhost"], var.dashboard_bind_address)
+  # As Flo judges it: 127.0.0.0/8 or "localhost". It binds no IPv6 address.
+  bind_on_loopback = startswith(var.bind_address, "127.") || var.bind_address == "localhost"
 
   # Persistent volume wiring.
   volume_enabled = var.volume_size > 0
@@ -49,21 +48,21 @@ locals {
   })
 
   flotoml = templatefile("${path.module}/templates/flo.toml.tftpl", {
-    listen_port            = var.listen_port
-    bind_address           = var.bind_address
-    shards                 = var.shards
-    durability             = var.durability
-    hot_buffer_capacity    = var.hot_buffer_capacity
-    log_level              = var.log_level
-    enable_metrics         = var.enable_metrics
-    expose_metrics         = var.expose_metrics
-    enable_dashboard       = var.enable_dashboard
-    dashboard_bind_address = var.dashboard_bind_address
-    cluster_enabled        = var.cluster_enabled
-    cluster_first_member   = var.cluster_first_member
-    cluster_node_id        = var.cluster_node_id
-    cluster_seeds          = var.cluster_seeds
-    cluster_secret         = var.cluster_secret
+    listen_port                       = var.listen_port
+    bind_address                      = var.bind_address
+    shards                            = var.shards
+    durability                        = var.durability
+    hot_buffer_capacity               = var.hot_buffer_capacity
+    log_level                         = var.log_level
+    enable_metrics                    = var.enable_metrics
+    expose_metrics                    = var.expose_metrics
+    plaintext_clients_trusted_network = var.plaintext_clients_trusted_network
+    cluster_enabled                   = var.cluster_enabled
+    cluster_client_keys_unchecked     = var.cluster_client_keys_unchecked
+    cluster_first_member              = var.cluster_first_member
+    cluster_node_id                   = var.cluster_node_id
+    cluster_seeds                     = var.cluster_seeds
+    cluster_secret                    = var.cluster_secret
   })
 }
 
@@ -99,6 +98,34 @@ resource "digitalocean_droplet" "this" {
     precondition {
       condition     = !var.cluster_first_member || length(var.cluster_seeds) == 0
       error_message = "cluster_first_member starts the cluster and takes no cluster_seeds; joining members list the first member's peer_endpoint instead."
+    }
+    precondition {
+      condition     = !var.cluster_enabled || var.cluster_client_keys_unchecked
+      error_message = "A cluster doesn't ask clients for a key yet: whoever reaches a member's wire port can read and change every namespace. Flo starts a member only when told that you know, so set cluster_client_keys_unchecked = true if only hosts you trust that much can reach it."
+    }
+    precondition {
+      condition     = var.cluster_enabled || !var.cluster_client_keys_unchecked
+      error_message = "cluster_client_keys_unchecked is for a cluster member. A single node asks every client for a key; remove it, or set cluster_enabled = true."
+    }
+    precondition {
+      condition     = local.bind_on_loopback || var.plaintext_clients_trusted_network
+      error_message = "Nothing clients send is encrypted, their keys included, so Flo refuses to start with its wire port off loopback unless the network is declared trusted. Keep bind_address on 127.0.0.1, or set plaintext_clients_trusted_network = true if only trusted hosts can reach it."
+    }
+    precondition {
+      condition     = !(var.enable_metrics && var.expose_metrics) || var.plaintext_clients_trusted_network
+      error_message = "expose_metrics binds metrics off loopback, and Flo refuses to start so unless the network is declared trusted: set plaintext_clients_trusted_network = true if only trusted hosts can reach it."
+    }
+    precondition {
+      condition     = !(var.create_firewall && var.enable_metrics && var.expose_metrics) || length(var.metrics_allowed_cidrs) > 0
+      error_message = "expose_metrics = true needs the ranges that may scrape, in metrics_allowed_cidrs."
+    }
+    precondition {
+      condition     = !local.bind_on_loopback || length(var.api_allowed_cidrs) == 0
+      error_message = "api_allowed_cidrs opens the wire port on the firewall, but Flo listens on loopback: set bind_address = \"0.0.0.0\" and plaintext_clients_trusted_network = true, or leave api_allowed_cidrs empty."
+    }
+    precondition {
+      condition     = !local.bind_on_loopback || !var.cluster_enabled
+      error_message = "A cluster member on loopback can't be reached by the others: set bind_address = \"0.0.0.0\" and plaintext_clients_trusted_network = true."
     }
     precondition {
       condition     = !var.cluster_enabled || var.shards <= 1
@@ -158,16 +185,6 @@ resource "digitalocean_firewall" "this" {
       protocol         = "tcp"
       port_range       = tostring(inbound_rule.value)
       source_addresses = var.api_allowed_cidrs
-    }
-  }
-
-  # Dashboard HTTP API + web UI
-  dynamic "inbound_rule" {
-    for_each = var.enable_dashboard && length(var.dashboard_allowed_cidrs) > 0 ? [local.dashboard_port] : []
-    content {
-      protocol         = "tcp"
-      port_range       = tostring(inbound_rule.value)
-      source_addresses = var.dashboard_allowed_cidrs
     }
   }
 

@@ -3,8 +3,11 @@
 Provisions three droplets in one region and one VPC. Node 1 starts the
 cluster and leads alone until nodes 2 and 3 join it at its peer port, over
 its private address; the peer port accepts only the VPC. A reserved IP per
-node gives clients a stable public address. The wire port and the dashboard
-open only to `operator_cidrs`.
+node gives clients a stable public address.
+
+The wire port opens only to `operator_cidrs`. A cluster doesn't ask clients for
+a key yet and nothing is encrypted, so whoever is in those ranges can read and
+change everything: keep them narrow.
 
 ```bash
 export TF_VAR_do_token=...

@@ -23,10 +23,10 @@ module "flo" {
   region      = "lon1"
   ssh_key_ids = [data.digitalocean_ssh_key.main.id]
 
-  flo_version = "v0.1.0-dev.14"
+  flo_version = "v0.1.0-dev.25"
 }
 
 output "ipv4_address" { value = module.flo.ipv4_address }
 output "listen_endpoint" { value = module.flo.listen_endpoint }
-output "dashboard_ssh_tunnel" { value = module.flo.dashboard_ssh_tunnel }
-output "dashboard_url" { value = module.flo.dashboard_url }
+output "wire_ssh_tunnel" { value = module.flo.wire_ssh_tunnel }
+output "first_admin_key_command" { value = module.flo.first_admin_key_command }
