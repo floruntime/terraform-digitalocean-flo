@@ -10,6 +10,8 @@ Breaking changes can land on any minor bump (`0.x.0`) until
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-28
+
 ### Added
 - `vpc_uuid`, to place members in one VPC, and the `peer_endpoint_public`
   output.
@@ -133,6 +135,7 @@ Breaking changes can land on any minor bump (`0.x.0`) until
   emits a `[cluster]` block with `node_id` + `seeds`.
 - Examples: `minimal`, `cluster`.
 
-[Unreleased]: https://github.com/floruntime/terraform-digitalocean-flo/compare/v0.0.2...HEAD
+[Unreleased]: https://github.com/floruntime/terraform-digitalocean-flo/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/floruntime/terraform-digitalocean-flo/compare/v0.0.2...v0.1.0
 [0.0.2]: https://github.com/floruntime/terraform-digitalocean-flo/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/floruntime/terraform-digitalocean-flo/releases/tag/v0.0.1
