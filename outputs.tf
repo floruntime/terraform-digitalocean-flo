@@ -33,18 +33,14 @@ output "listen_endpoint" {
   value       = "${digitalocean_droplet.this.ipv4_address}:${var.listen_port}"
 }
 
-output "dashboard_url" {
-  description = "Dashboard / REST API URL. While the dashboard is bound to loopback this is the local end of the SSH tunnel (run dashboard_ssh_tunnel first). Empty when enable_dashboard = false."
-  value = !var.enable_dashboard ? "" : (
-    local.dashboard_on_loopback
-    ? "http://127.0.0.1:${local.dashboard_port}"
-    : "http://${digitalocean_droplet.this.ipv4_address}:${local.dashboard_port}"
-  )
+output "wire_ssh_tunnel" {
+  description = "SSH command that forwards Flo's wire port to the same port on your machine, for a node your machine can't reach otherwise. Empty when bind_address is neither loopback nor 0.0.0.0."
+  value       = local.bind_on_loopback || var.bind_address == "0.0.0.0" ? "ssh -N -L ${var.listen_port}:${local.bind_on_loopback ? var.bind_address : "127.0.0.1"}:${var.listen_port} root@${digitalocean_droplet.this.ipv4_address}" : ""
 }
 
-output "dashboard_ssh_tunnel" {
-  description = "SSH command that forwards the loopback-bound dashboard to the same port on your machine. Empty when the dashboard is disabled or not on loopback."
-  value       = var.enable_dashboard && local.dashboard_on_loopback ? "ssh -N -L ${local.dashboard_port}:127.0.0.1:${local.dashboard_port} root@${digitalocean_droplet.this.ipv4_address}" : ""
+output "first_admin_key_command" {
+  description = "SSH command that prints the first admin's key, which a single node leaves on the droplet at its first start. Save the key, then delete the file. Empty for a cluster member, whose clients need no key."
+  value       = var.cluster_enabled ? "" : "ssh root@${digitalocean_droplet.this.ipv4_address} cat /var/lib/flo/admin.key"
 }
 
 output "metrics_endpoint" {

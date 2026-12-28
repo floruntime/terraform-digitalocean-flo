@@ -10,14 +10,42 @@ Breaking changes can land on any minor bump (`0.x.0`) until
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-28
+
 ### Added
 - `vpc_uuid`, to place members in one VPC, and the `peer_endpoint_public`
   output.
+- `plaintext_clients_trusted_network`, which writes `[server]
+  plaintext_clients = "trusted-network"` and says that only trusted hosts can
+  reach the node. The wire port and metrics need it off loopback: the plan
+  refuses them without it, as Flo refuses to start.
+- `cluster_client_keys_unchecked`, which writes `[cluster] client_keys =
+  "not-checked"`. A cluster doesn't ask clients for a key yet, and Flo starts a
+  member only when told that you know.
+- The `first_admin_key_command` and `wire_ssh_tunnel` outputs.
+
+### Removed
+- **Breaking.** `enable_dashboard`, `dashboard_bind_address`,
+  `dashboard_allowed_cidrs`, and the `dashboard_url` and
+  `dashboard_ssh_tunnel` outputs. The web console has no login yet, and Flo
+  runs it only with `flo server start --dev`, on your own machine.
 
 ### Changed
+- **Breaking.** Clients of a single node need a key. Its first start leaves the
+  first admin's in `/var/lib/flo/admin.key` (README, "Usage").
+- **Breaking.** A cluster member needs `cluster_client_keys_unchecked = true`.
+- **Breaking.** `bind_address` defaults to `127.0.0.1`, as Flo's own default
+  does now: nothing is encrypted, clients' keys included. To serve other hosts, set
+  `bind_address = "0.0.0.0"` and `plaintext_clients_trusted_network = true`.
+  Cluster members need both. Needs Flo v0.1.0-dev.25 or later.
+- **Breaking.** `metrics_allowed_cidrs` defaults to `[]`, and
+  `expose_metrics = true` needs ranges there.
+- **Breaking.** `api_allowed_cidrs` and `metrics_allowed_cidrs` refuse ranges
+  wider than `/8` (IPv4) or `/32` (IPv6), `0.0.0.0/0` among them: nothing on
+  those ports is encrypted.
 - The droplet's VPC is looked up only when the peer rule needs it (a cluster
   member with a firewall and no `cluster_allowed_cidrs`), so a single node
-  makes no extra API call. Examples pin flo v0.1.0-dev.14.
+  makes no extra API call. Examples pin flo v0.1.0-dev.25.
 - **Breaking.** The peer port accepts only the droplet's VPC by default
   (`cluster_allowed_cidrs = null`), and `peer_endpoint` is now the private
   address, so members in one VPC peer privately. To reach members outside the
@@ -53,11 +81,6 @@ Breaking changes can land on any minor bump (`0.x.0`) until
 - **Breaking.** The firewall opens only SSH by default. `api_allowed_cidrs`
   now defaults to `[]`: name the ranges your clients connect from to open
   the wire port (and `extra_inbound_tcp_ports`).
-- **Breaking.** The dashboard binds to `127.0.0.1` by default and
-  `dashboard_allowed_cidrs` defaults to `[]`; it has no authentication yet.
-  Reach it with the new `dashboard_ssh_tunnel` output, after which
-  `dashboard_url` (now the tunnel's local end) opens it. To serve it on the
-  network, set `dashboard_bind_address = "0.0.0.0"` and name the ranges.
 - A crash-looping server no longer restarts forever: the systemd unit backs
   off from 5 s to 2 min between attempts and stops after 10 failed starts
   within an hour, leaving `flo` failed. Restore it with
@@ -112,6 +135,7 @@ Breaking changes can land on any minor bump (`0.x.0`) until
   emits a `[cluster]` block with `node_id` + `seeds`.
 - Examples: `minimal`, `cluster`.
 
-[Unreleased]: https://github.com/floruntime/terraform-digitalocean-flo/compare/v0.0.2...HEAD
+[Unreleased]: https://github.com/floruntime/terraform-digitalocean-flo/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/floruntime/terraform-digitalocean-flo/compare/v0.0.2...v0.1.0
 [0.0.2]: https://github.com/floruntime/terraform-digitalocean-flo/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/floruntime/terraform-digitalocean-flo/releases/tag/v0.0.1

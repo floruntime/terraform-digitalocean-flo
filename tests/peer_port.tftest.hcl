@@ -24,6 +24,10 @@ variables {
   cluster_node_id = 1
 
   cluster_first_member = true
+
+  bind_address                      = "0.0.0.0"
+  plaintext_clients_trusted_network = true
+  cluster_client_keys_unchecked     = true
 }
 
 run "peer_port_defaults_to_the_vpc" {
@@ -74,8 +78,9 @@ run "no_peer_rule_or_endpoint_outside_a_cluster" {
   command = apply
 
   variables {
-    cluster_enabled      = false
-    cluster_first_member = false
+    cluster_enabled               = false
+    cluster_first_member          = false
+    cluster_client_keys_unchecked = false
   }
 
   assert {

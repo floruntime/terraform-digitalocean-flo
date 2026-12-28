@@ -17,7 +17,7 @@ variable "region" {
 
 variable "operator_cidrs" {
   type        = list(string)
-  description = "CIDR blocks allowed to reach the wire port and the dashboard, e.g. your office or VPN range."
+  description = "CIDR blocks allowed to reach the wire port, e.g. your office or VPN range. A cluster asks for no key yet, so whoever is in them can read and change everything."
 }
 
 variable "cluster_secret" {

@@ -4,6 +4,11 @@ bind = "${bind_address}"
 # The packaged service may write only here.
 data_dir = "/var/lib/flo"
 shards = ${shards}
+%{ if plaintext_clients_trusted_network ~}
+# Only trusted hosts can reach this node: nothing is encrypted, clients' keys
+# included.
+plaintext_clients = "trusted-network"
+%{ endif ~}
 
 [storage]
 durability = "${durability}"
@@ -22,10 +27,6 @@ bind = "0.0.0.0"
 %{ endif ~}
 # port auto-derived: listen_port + 1
 
-[dashboard]
-enabled = ${enable_dashboard}
-bind = "${dashboard_bind_address}"
-# port auto-derived: listen_port + 2
 %{ if cluster_enabled ~}
 
 [cluster]
@@ -35,6 +36,10 @@ enabled = true
 %{ else ~}
 # Joins the members below; the leader adds this node to the group.
 seeds = [${join(", ", [for s in cluster_seeds : "\"${s}\""])}]
+%{ endif ~}
+%{ if cluster_client_keys_unchecked ~}
+# A cluster doesn't ask clients for a key yet; a member starts only with this.
+client_keys = "not-checked"
 %{ endif ~}
 node_id = ${cluster_node_id}
 secret = "${cluster_secret}"

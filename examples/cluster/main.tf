@@ -43,7 +43,7 @@ module "first" {
   vpc_uuid    = digitalocean_vpc.cluster.id
   ssh_key_ids = [data.digitalocean_ssh_key.main.id]
 
-  flo_version  = "v0.1.0-dev.14"
+  flo_version  = "v0.1.0-dev.25"
   droplet_size = "s-4vcpu-8gb"
   listen_port  = local.listen_port
   shards       = 1
@@ -53,11 +53,14 @@ module "first" {
   cluster_first_member = true
   cluster_secret       = var.cluster_secret
 
-  # Clients and the dashboard are reachable only from the operator CIDRs.
-  # The dashboard has no authentication yet, so keep that range narrow.
-  api_allowed_cidrs       = var.operator_cidrs
-  dashboard_bind_address  = "0.0.0.0"
-  dashboard_allowed_cidrs = var.operator_cidrs
+  # A cluster doesn't ask clients for a key yet, and nothing is encrypted: whoever
+  # is in operator_cidrs can read and change everything, so keep it narrow.
+  # These two say that you know, and that only hosts you trust can reach it.
+  cluster_client_keys_unchecked     = true
+  plaintext_clients_trusted_network = true
+
+  bind_address      = "0.0.0.0"
+  api_allowed_cidrs = var.operator_cidrs
 }
 
 module "joiner" {
@@ -69,7 +72,7 @@ module "joiner" {
   vpc_uuid    = digitalocean_vpc.cluster.id
   ssh_key_ids = [data.digitalocean_ssh_key.main.id]
 
-  flo_version  = "v0.1.0-dev.14"
+  flo_version  = "v0.1.0-dev.25"
   droplet_size = "s-4vcpu-8gb"
   listen_port  = local.listen_port
   shards       = 1
@@ -79,9 +82,11 @@ module "joiner" {
   cluster_seeds   = [module.first.peer_endpoint]
   cluster_secret  = var.cluster_secret
 
-  api_allowed_cidrs       = var.operator_cidrs
-  dashboard_bind_address  = "0.0.0.0"
-  dashboard_allowed_cidrs = var.operator_cidrs
+  cluster_client_keys_unchecked     = true
+  plaintext_clients_trusted_network = true
+
+  bind_address      = "0.0.0.0"
+  api_allowed_cidrs = var.operator_cidrs
 }
 
 locals {
@@ -107,9 +112,8 @@ output "endpoints" {
   value = {
     for id, _ in local.droplets :
     id => {
-      ipv4      = digitalocean_reserved_ip.node[id].ip_address
-      listen    = "${digitalocean_reserved_ip.node[id].ip_address}:${local.listen_port}"
-      dashboard = "http://${digitalocean_reserved_ip.node[id].ip_address}:${local.listen_port + 2}"
+      ipv4   = digitalocean_reserved_ip.node[id].ip_address
+      listen = "${digitalocean_reserved_ip.node[id].ip_address}:${local.listen_port}"
     }
   }
 }

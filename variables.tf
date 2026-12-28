@@ -91,25 +91,37 @@ variable "ssh_allowed_cidrs" {
 
 variable "api_allowed_cidrs" {
   type        = list(string)
-  description = "CIDR blocks allowed to reach the Flo wire-protocol port (var.listen_port) and extra_inbound_tcp_ports. Empty opens nothing: clients reach the node over SSH or the private network until you name them."
+  description = "CIDR blocks allowed to reach the Flo wire-protocol port (var.listen_port) and extra_inbound_tcp_ports. Empty opens nothing: clients reach the node over SSH until you name them. Naming CIDRs also needs bind_address = \"0.0.0.0\" and plaintext_clients_trusted_network = true."
   default     = []
-}
 
-variable "dashboard_allowed_cidrs" {
-  type        = list(string)
-  description = "CIDR blocks allowed to reach the Flo dashboard / REST API (listen_port + 2). Empty opens nothing. The dashboard has no authentication yet; naming CIDRs also needs dashboard_bind_address = \"0.0.0.0\"."
-  default     = []
+  # Clients' keys cross the network unencrypted, and a cluster asks for none, so
+  # the port doesn't open to everyone.
+  validation {
+    condition = alltrue([for c in var.api_allowed_cidrs : strcontains(c, "/") ?
+      try(cidrhost(c, 0) != "" && tonumber(split("/", c)[1]) >= (strcontains(c, ":") ? 32 : 8), false) :
+      can(cidrhost("${c}/32", 0))
+    ])
+    error_message = "api_allowed_cidrs takes addresses and CIDR blocks no wider than /8 (IPv4) or /32 (IPv6): nothing on this port is encrypted, clients' keys included."
+  }
 }
 
 variable "metrics_allowed_cidrs" {
   type        = list(string)
-  description = "CIDR blocks allowed to reach the Prometheus metrics endpoint (listen_port + 1). Only used when expose_metrics = true."
-  default     = ["0.0.0.0/0", "::/0"]
+  description = "CIDR blocks allowed to reach the Prometheus metrics endpoint (listen_port + 1). Required when expose_metrics = true."
+  default     = []
+
+  validation {
+    condition = alltrue([for c in var.metrics_allowed_cidrs : strcontains(c, "/") ?
+      try(cidrhost(c, 0) != "" && tonumber(split("/", c)[1]) >= (strcontains(c, ":") ? 32 : 8), false) :
+      can(cidrhost("${c}/32", 0))
+    ])
+    error_message = "metrics_allowed_cidrs takes addresses and CIDR blocks no wider than /8 (IPv4) or /32 (IPv6): nothing on this port is encrypted, the scraper's key included."
+  }
 }
 
 variable "expose_metrics" {
   type        = bool
-  description = "Open the metrics port (listen_port + 1) on the firewall. Off by default; scrape via private network or DO monitoring instead."
+  description = "Open the metrics port (listen_port + 1) on the firewall. Off by default. Binds metrics off loopback, so it also needs plaintext_clients_trusted_network = true."
   default     = false
 }
 
@@ -142,7 +154,7 @@ variable "extra_inbound_tcp_ports" {
 
 variable "flo_version" {
   type        = string
-  description = "Flo release tag whose .deb to install (e.g. 'v0.1.0-dev.14'); its sha256 is checked. Empty means the newest release, prereleases included. Pin in production for reproducibility."
+  description = "Flo release tag whose .deb to install (e.g. 'v0.1.0-dev.25'; this module needs that or later, as an earlier one asks clients for no key); its sha256 is checked. Empty means the newest release, prereleases included. Pin in production for reproducibility."
   default     = ""
 }
 
@@ -152,14 +164,14 @@ variable "flo_version" {
 
 variable "listen_port" {
   type        = number
-  description = "Port for the Flo wire protocol. Metrics auto-binds to listen_port + 1, dashboard to listen_port + 2."
+  description = "Port for the Flo wire protocol. Metrics auto-binds to listen_port + 1."
   default     = 9000
 }
 
 variable "bind_address" {
   type        = string
-  description = "Address Flo binds the wire-protocol listener to."
-  default     = "0.0.0.0"
+  description = "IPv4 address Flo binds the wire-protocol listener to, and the peer listener in a cluster. The default serves the droplet itself (reach it over SSH). Any address off loopback, such as \"0.0.0.0\", also needs plaintext_clients_trusted_network = true."
+  default     = "127.0.0.1"
 }
 
 variable "shards" {
@@ -200,16 +212,10 @@ variable "enable_metrics" {
   default     = true
 }
 
-variable "enable_dashboard" {
+variable "plaintext_clients_trusted_network" {
   type        = bool
-  description = "Enable the dashboard HTTP API + web UI."
-  default     = true
-}
-
-variable "dashboard_bind_address" {
-  type        = string
-  description = "Address Flo binds the dashboard listener to. On loopback it is reached through an SSH tunnel (see the dashboard_ssh_tunnel output)."
-  default     = "127.0.0.1"
+  description = "Declare that only trusted hosts can reach this node: writes [server] plaintext_clients = \"trusted-network\". Nothing is encrypted, clients' keys included, so Flo binds the wire port and metrics off loopback only with it. Needs Flo v0.1.0-dev.25 or later."
+  default     = false
 }
 
 # ---------------------------------------------------------------
@@ -218,7 +224,13 @@ variable "dashboard_bind_address" {
 
 variable "cluster_enabled" {
   type        = bool
-  description = "Make this droplet a cluster member. Requires cluster_secret, and either cluster_first_member = true or cluster_seeds."
+  description = "Make this droplet a cluster member. Requires cluster_secret, cluster_client_keys_unchecked = true, and either cluster_first_member = true or cluster_seeds."
+  default     = false
+}
+
+variable "cluster_client_keys_unchecked" {
+  type        = bool
+  description = "Say that you know a cluster doesn't ask clients for a key yet: writes [cluster] client_keys = \"not-checked\". Whoever reaches a member's wire port can read and change every namespace. Required when cluster_enabled = true; a single node asks every client for a key and refuses this."
   default     = false
 }
 
