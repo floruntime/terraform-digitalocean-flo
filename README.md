@@ -223,33 +223,32 @@ Apache-2.0 — see [LICENSE](./LICENSE).
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
-| <a name="input_api_allowed_cidrs"></a> [api\_allowed\_cidrs](#input\_api\_allowed\_cidrs) | CIDR blocks allowed to reach the Flo wire-protocol port (var.listen\_port) and extra\_inbound\_tcp\_ports. Empty opens nothing: clients reach the node over SSH or the private network until you name them. | `list(string)` | `[]` | no |
-| <a name="input_bind_address"></a> [bind\_address](#input\_bind\_address) | Address Flo binds the wire-protocol listener to. | `string` | `"0.0.0.0"` | no |
+| <a name="input_api_allowed_cidrs"></a> [api\_allowed\_cidrs](#input\_api\_allowed\_cidrs) | CIDR blocks allowed to reach the Flo wire-protocol port (var.listen\_port) and extra\_inbound\_tcp\_ports. Empty opens nothing: clients reach the node over SSH until you name them. Naming CIDRs also needs bind\_address = "0.0.0.0" and plaintext\_clients\_trusted\_network = true. | `list(string)` | `[]` | no |
+| <a name="input_bind_address"></a> [bind\_address](#input\_bind\_address) | IPv4 address Flo binds the wire-protocol listener to, and the peer listener in a cluster. The default serves the droplet itself (reach it over SSH). Any address off loopback, such as "0.0.0.0", also needs plaintext\_clients\_trusted\_network = true. | `string` | `"127.0.0.1"` | no |
 | <a name="input_cluster_allowed_cidrs"></a> [cluster\_allowed\_cidrs](#input\_cluster\_allowed\_cidrs) | CIDR blocks allowed to reach the peer port (listen\_port + 500). Only used when cluster\_enabled = true. null (the default) allows the droplet's VPC, which members seeded with peer\_endpoint reach each other over. List addresses to reach members outside it (seed those with peer\_endpoint\_public). | `list(string)` | `null` | no |
-| <a name="input_cluster_enabled"></a> [cluster\_enabled](#input\_cluster\_enabled) | Make this droplet a cluster member. Requires cluster\_secret, and either cluster\_first\_member = true or cluster\_seeds. | `bool` | `false` | no |
+| <a name="input_cluster_client_keys_unchecked"></a> [cluster\_client\_keys\_unchecked](#input\_cluster\_client\_keys\_unchecked) | Say that you know a cluster doesn't ask clients for a key yet: writes [cluster] client\_keys = "not-checked". Whoever reaches a member's wire port can read and change every namespace. Required when cluster\_enabled = true; a single node asks every client for a key and refuses this. | `bool` | `false` | no |
+| <a name="input_cluster_enabled"></a> [cluster\_enabled](#input\_cluster\_enabled) | Make this droplet a cluster member. Requires cluster\_secret, cluster\_client\_keys\_unchecked = true, and either cluster\_first\_member = true or cluster\_seeds. | `bool` | `false` | no |
 | <a name="input_cluster_first_member"></a> [cluster\_first\_member](#input\_cluster\_first\_member) | This droplet starts the cluster: it leads a group of one until the others join it. Exactly one member of a new cluster sets this; it takes no cluster\_seeds. | `bool` | `false` | no |
 | <a name="input_cluster_node_id"></a> [cluster\_node\_id](#input\_cluster\_node\_id) | This node's id within the cluster (1, 2, 3, ...). 0 derives one from hostname and port, which collides on cloned images; set it explicitly on members. | `number` | `0` | no |
 | <a name="input_cluster_secret"></a> [cluster\_secret](#input\_cluster\_secret) | Shared secret every node of the cluster proves at the peer handshake; a node refuses to start its Raft listener without one. Make it once with `flo server secret` (Flo accepts no other form) and use the same value on every node. Required when cluster\_enabled = true. | `string` | `""` | no |
 | <a name="input_cluster_seeds"></a> [cluster\_seeds](#input\_cluster\_seeds) | Peer endpoints of members to join ('host:port', the member's listen\_port + 500 — the module's peer\_endpoint output). Required when cluster\_enabled = true unless cluster\_first\_member = true. | `list(string)` | `[]` | no |
 | <a name="input_create_firewall"></a> [create\_firewall](#input\_create\_firewall) | Create a DigitalOcean firewall in front of the droplet. Disable if you manage firewalls externally. | `bool` | `true` | no |
-| <a name="input_dashboard_allowed_cidrs"></a> [dashboard\_allowed\_cidrs](#input\_dashboard\_allowed\_cidrs) | CIDR blocks allowed to reach the Flo dashboard / REST API (listen\_port + 2). Empty opens nothing. The dashboard has no authentication yet; naming CIDRs also needs dashboard\_bind\_address = "0.0.0.0". | `list(string)` | `[]` | no |
-| <a name="input_dashboard_bind_address"></a> [dashboard\_bind\_address](#input\_dashboard\_bind\_address) | Address Flo binds the dashboard listener to. On loopback it is reached through an SSH tunnel (see the dashboard\_ssh\_tunnel output). | `string` | `"127.0.0.1"` | no |
 | <a name="input_droplet_size"></a> [droplet\_size](#input\_droplet\_size) | DigitalOcean droplet size slug. Flo benefits from multiple vCPUs (one shard per CPU). | `string` | `"s-2vcpu-4gb"` | no |
 | <a name="input_durability"></a> [durability](#input\_durability) | Storage durability mode. One of 'sync' (on disk before a write is acknowledged), 'async\_flush' (flushed within a second). | `string` | `"async_flush"` | no |
 | <a name="input_enable_backups"></a> [enable\_backups](#input\_enable\_backups) | Enable weekly droplet backups. | `bool` | `false` | no |
-| <a name="input_enable_dashboard"></a> [enable\_dashboard](#input\_enable\_dashboard) | Enable the dashboard HTTP API + web UI. | `bool` | `true` | no |
 | <a name="input_enable_ipv6"></a> [enable\_ipv6](#input\_enable\_ipv6) | Enable IPv6 on the droplet. | `bool` | `true` | no |
 | <a name="input_enable_metrics"></a> [enable\_metrics](#input\_enable\_metrics) | Enable the Prometheus metrics endpoint. | `bool` | `true` | no |
 | <a name="input_enable_monitoring"></a> [enable\_monitoring](#input\_enable\_monitoring) | Enable DigitalOcean monitoring agent. | `bool` | `true` | no |
 | <a name="input_environment"></a> [environment](#input\_environment) | Environment label used in the droplet name and tags (e.g. 'dev', 'prod'). | `string` | `"dev"` | no |
-| <a name="input_expose_metrics"></a> [expose\_metrics](#input\_expose\_metrics) | Open the metrics port (listen\_port + 1) on the firewall. Off by default; scrape via private network or DO monitoring instead. | `bool` | `false` | no |
+| <a name="input_expose_metrics"></a> [expose\_metrics](#input\_expose\_metrics) | Open the metrics port (listen\_port + 1) on the firewall. Off by default. Binds metrics off loopback, so it also needs plaintext\_clients\_trusted\_network = true. | `bool` | `false` | no |
 | <a name="input_extra_inbound_tcp_ports"></a> [extra\_inbound\_tcp\_ports](#input\_extra\_inbound\_tcp\_ports) | Additional TCP ports to open inbound (gated by api\_allowed\_cidrs). | `list(number)` | `[]` | no |
-| <a name="input_flo_version"></a> [flo\_version](#input\_flo\_version) | Flo release tag whose .deb to install (e.g. 'v0.1.0-dev.14'); its sha256 is checked. Empty means the newest release, prereleases included. Pin in production for reproducibility. | `string` | `""` | no |
+| <a name="input_flo_version"></a> [flo\_version](#input\_flo\_version) | Flo release tag whose .deb to install (e.g. 'v0.1.0-dev.25'; this module needs that or later, as an earlier one asks clients for no key); its sha256 is checked. Empty means the newest release, prereleases included. Pin in production for reproducibility. | `string` | `""` | no |
 | <a name="input_hot_buffer_capacity"></a> [hot\_buffer\_capacity](#input\_hot\_buffer\_capacity) | Size of the in-memory hot ring buffer in bytes. 0 uses the Flo default. | `number` | `0` | no |
 | <a name="input_image"></a> [image](#input\_image) | Base image slug. Tested on Ubuntu 24.04 LTS; older Debian/Ubuntu releases may work but are unsupported. | `string` | `"ubuntu-24-04-x64"` | no |
-| <a name="input_listen_port"></a> [listen\_port](#input\_listen\_port) | Port for the Flo wire protocol. Metrics auto-binds to listen\_port + 1, dashboard to listen\_port + 2. | `number` | `9000` | no |
+| <a name="input_listen_port"></a> [listen\_port](#input\_listen\_port) | Port for the Flo wire protocol. Metrics auto-binds to listen\_port + 1. | `number` | `9000` | no |
 | <a name="input_log_level"></a> [log\_level](#input\_log\_level) | Log level (debug, info, warn, error). | `string` | `"info"` | no |
-| <a name="input_metrics_allowed_cidrs"></a> [metrics\_allowed\_cidrs](#input\_metrics\_allowed\_cidrs) | CIDR blocks allowed to reach the Prometheus metrics endpoint (listen\_port + 1). Only used when expose\_metrics = true. | `list(string)` | <pre>[<br/>  "0.0.0.0/0",<br/>  "::/0"<br/>]</pre> | no |
+| <a name="input_metrics_allowed_cidrs"></a> [metrics\_allowed\_cidrs](#input\_metrics\_allowed\_cidrs) | CIDR blocks allowed to reach the Prometheus metrics endpoint (listen\_port + 1). Required when expose\_metrics = true. | `list(string)` | `[]` | no |
+| <a name="input_plaintext_clients_trusted_network"></a> [plaintext\_clients\_trusted\_network](#input\_plaintext\_clients\_trusted\_network) | Declare that only trusted hosts can reach this node: writes [server] plaintext\_clients = "trusted-network". Nothing is encrypted, clients' keys included, so Flo binds the wire port and metrics off loopback only with it. Needs Flo v0.1.0-dev.25 or later. | `bool` | `false` | no |
 | <a name="input_project_id"></a> [project\_id](#input\_project\_id) | Optional DigitalOcean project ID to attach the droplet to. Empty disables attachment. | `string` | `""` | no |
 | <a name="input_region"></a> [region](#input\_region) | DigitalOcean region slug. | `string` | `"lon1"` | no |
 | <a name="input_shards"></a> [shards](#input\_shards) | Number of shards (threads). 0 means auto-detect from CPU count. | `number` | `0` | no |
@@ -264,11 +263,10 @@ Apache-2.0 — see [LICENSE](./LICENSE).
 
 | Name | Description |
 |------|-------------|
-| <a name="output_dashboard_ssh_tunnel"></a> [dashboard\_ssh\_tunnel](#output\_dashboard\_ssh\_tunnel) | SSH command that forwards the loopback-bound dashboard to the same port on your machine. Empty when the dashboard is disabled or not on loopback. |
-| <a name="output_dashboard_url"></a> [dashboard\_url](#output\_dashboard\_url) | Dashboard / REST API URL. While the dashboard is bound to loopback this is the local end of the SSH tunnel (run dashboard\_ssh\_tunnel first). Empty when enable\_dashboard = false. |
 | <a name="output_droplet_id"></a> [droplet\_id](#output\_droplet\_id) | DigitalOcean droplet ID. |
 | <a name="output_droplet_name"></a> [droplet\_name](#output\_droplet\_name) | Droplet name. |
 | <a name="output_firewall_id"></a> [firewall\_id](#output\_firewall\_id) | Firewall ID (empty when create\_firewall = false). |
+| <a name="output_first_admin_key_command"></a> [first\_admin\_key\_command](#output\_first\_admin\_key\_command) | SSH command that prints the first admin's key, which a single node leaves on the droplet at its first start. Save the key, then delete the file. Empty for a cluster member, whose clients need no key. |
 | <a name="output_ipv4_address"></a> [ipv4\_address](#output\_ipv4\_address) | Public IPv4 address of the droplet. |
 | <a name="output_ipv4_address_private"></a> [ipv4\_address\_private](#output\_ipv4\_address\_private) | Private IPv4 address (VPC), if assigned. |
 | <a name="output_ipv6_address"></a> [ipv6\_address](#output\_ipv6\_address) | Public IPv6 address of the droplet (empty if disabled). |
@@ -281,4 +279,5 @@ Apache-2.0 — see [LICENSE](./LICENSE).
 | <a name="output_volume_id"></a> [volume\_id](#output\_volume\_id) | DigitalOcean volume ID mounted at /var/lib/flo. Empty when volume\_size = 0. |
 | <a name="output_volume_name"></a> [volume\_name](#output\_volume\_name) | DigitalOcean volume name. Empty when volume\_size = 0. |
 | <a name="output_volume_urn"></a> [volume\_urn](#output\_volume\_urn) | DigitalOcean volume URN. Empty when volume\_size = 0. |
+| <a name="output_wire_ssh_tunnel"></a> [wire\_ssh\_tunnel](#output\_wire\_ssh\_tunnel) | SSH command that forwards Flo's wire port to the same port on your machine, for a node your machine can't reach otherwise. Empty when bind\_address is neither loopback nor 0.0.0.0. |
 <!-- END_TF_DOCS -->
